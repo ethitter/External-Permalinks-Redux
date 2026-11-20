@@ -100,6 +100,29 @@ class TestClassExternalPermalinksReduxBlockEditor extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Reset state changed by enqueueing tests.
+	 */
+	public function tear_down() {
+		wp_dequeue_script( 'external-permalinks-redux' );
+		wp_deregister_script( 'external-permalinks-redux' );
+		unset( $GLOBALS['current_screen'] );
+
+		parent::tear_down();
+	}
+
+	/**
+	 * Prepare plugin as if an admin request were underway.
+	 *
+	 * @param string $screen Screen ID.
+	 */
+	protected function prepare_admin( $screen ) {
+		remove_all_actions( 'admin_init' );
+		do_action( 'admin_init' );
+		external_permalinks_redux::get_instance()->action_admin_init();
+		set_current_screen( $screen );
+	}
+
+	/**
 	 * Test script enqueueing.
 	 *
 	 * @covers ::enqueue()
@@ -112,9 +135,7 @@ class TestClassExternalPermalinksReduxBlockEditor extends WP_UnitTestCase {
 			'Failed to assert that script is not enqueued.'
 		);
 
-		remove_all_actions( 'admin_init' );
-		do_action( 'admin_init' );
-		external_permalinks_redux::get_instance()->action_admin_init();
+		$this->prepare_admin( 'post' );
 		External_Permalinks_Redux_Block_Editor::get_instance()->enqueue();
 
 		$this->assertTrue(
@@ -126,6 +147,108 @@ class TestClassExternalPermalinksReduxBlockEditor extends WP_UnitTestCase {
 			'externalPermalinksReduxConfig',
 			wp_scripts()->get_data( $asset_handle, 'data' ),
 			'Failed to assert that configuration data is added.'
+		);
+
+		// Asset data must survive the file being loaded more than once.
+		wp_dequeue_script( $asset_handle );
+		wp_deregister_script( $asset_handle );
+		External_Permalinks_Redux_Block_Editor::get_instance()->enqueue();
+
+		$this->assertNotEmpty(
+			wp_scripts()->registered[ $asset_handle ]->deps,
+			'Failed to assert that dependencies are set on repeated enqueue.'
+		);
+	}
+
+	/**
+	 * Test that script is limited to editors that can display the panel.
+	 *
+	 * @covers ::enqueue()
+	 * @covers ::_is_supported_screen()
+	 * @dataProvider data_unsupported_screens
+	 *
+	 * @param string $screen Screen ID.
+	 */
+	public function test_enqueue_unsupported_screen( $screen ) {
+		$this->prepare_admin( $screen );
+		External_Permalinks_Redux_Block_Editor::get_instance()->enqueue();
+
+		$this->assertFalse(
+			wp_script_is( 'external-permalinks-redux', 'enqueued' ),
+			'Failed to assert that script is not enqueued.'
+		);
+	}
+
+	/**
+	 * Data provider for screens where script should not load.
+	 *
+	 * @return array
+	 */
+	public function data_unsupported_screens() {
+		return array(
+			'Widgets editor'        => array( 'widgets' ),
+			'Customizer'            => array( 'customize' ),
+			'Unsupported post type' => array( 'attachment' ),
+		);
+	}
+
+	/**
+	 * Test that script is not enqueued for a post type whose meta is not
+	 * available to the block editor.
+	 *
+	 * @covers ::enqueue()
+	 * @covers ::_get_panel_post_types()
+	 */
+	public function test_enqueue_without_custom_fields_support() {
+		remove_post_type_support( 'page', 'custom-fields' );
+
+		$this->prepare_admin( 'page' );
+		$uses_panel = external_permalinks_redux::get_instance()->uses_block_editor_panel( 'page' );
+		External_Permalinks_Redux_Block_Editor::get_instance()->enqueue();
+
+		add_post_type_support( 'page', 'custom-fields' );
+
+		$this->assertFalse(
+			$uses_panel,
+			'Failed to assert that panel is not used.'
+		);
+
+		$this->assertFalse(
+			wp_script_is( 'external-permalinks-redux', 'enqueued' ),
+			'Failed to assert that script is not enqueued.'
+		);
+	}
+
+	/**
+	 * Test that built script only depends on scripts available in every
+	 * version of WordPress that displays the panel.
+	 *
+	 * WordPress silently skips a script with an unregistered dependency, so a
+	 * dependency introduced by a tooling update (such as `react-jsx-runtime`,
+	 * added in 6.6, or `wp-primitives`, added in 5.4) removes the panel from
+	 * older versions.
+	 *
+	 * @coversNothing
+	 */
+	public function test_script_dependencies() {
+		// phpcs:ignore Modernize.FunctionCalls.Dirname.FileConstant
+		$asset_data = require dirname( dirname( __FILE__ ) ) . '/assets/build/index.asset.php';
+
+		// Handles registered since WordPress 5.3.
+		$allowed = array(
+			'wp-components',
+			'wp-compose',
+			'wp-data',
+			'wp-element',
+			'wp-hooks',
+			'wp-i18n',
+			'wp-plugins',
+		);
+
+		$this->assertSame(
+			array(),
+			array_values( array_diff( $asset_data['dependencies'], $allowed ) ),
+			'Failed to assert that script has no dependencies unavailable in WordPress 5.3.'
 		);
 	}
 
@@ -140,11 +263,13 @@ class TestClassExternalPermalinksReduxBlockEditor extends WP_UnitTestCase {
 		$reflection = new ReflectionClass( $class );
 
 		$method = $reflection->getMethod( '_get_status_codes' );
-		$method->setAccessible( true );
 
-		remove_all_actions( 'admin_init' );
-		do_action( 'admin_init' );
-		external_permalinks_redux::get_instance()->action_admin_init();
+		// Unnecessary since PHP 8.1 and deprecated in PHP 8.5.
+		if ( PHP_VERSION_ID < 80100 ) {
+			$method->setAccessible( true );
+		}
+
+		$this->prepare_admin( 'post' );
 
 		$this->assertEquals(
 			array(
