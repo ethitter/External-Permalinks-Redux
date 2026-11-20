@@ -210,19 +210,49 @@ class external_permalinks_redux {
 
 			$this->post_types[ $post_type ] = $title;
 
-			if (
-				function_exists( 'use_block_editor_for_post_type' )
-				&& use_block_editor_for_post_type( $post_type )
-			) {
-				continue;
+			$callback_args = null;
+
+			if ( $this->uses_block_editor_panel( $post_type ) ) {
+				// Hide the meta box in the block editor, where the sidebar
+				// panel replaces it, but keep it for the classic editor.
+				$callback_args = array(
+					'__back_compat_meta_box' => true,
+				);
 			}
 
-			add_meta_box( 'external-permalinks-redux', $title, array( $this, 'meta_box' ), $post_type, 'normal' );
+			add_meta_box( 'external-permalinks-redux', $title, array( $this, 'meta_box' ), $post_type, 'normal', 'default', $callback_args );
 
-			unset( $title );
+			unset( $title, $callback_args );
 		}
 	}
 
+	/**
+	 * Whether a post type's redirect is edited in the block editor's sidebar
+	 * panel, rather than in the meta box.
+	 *
+	 * The panel requires WordPress 5.3 and a post type that exposes its meta
+	 * via the REST API. Otherwise, the meta box is used, including within the
+	 * block editor.
+	 *
+	 * @param string $post_type Post type.
+	 * @return bool
+	 */
+	public function uses_block_editor_panel( $post_type ) {
+		global $wp_version;
+
+		if (
+			! function_exists( 'use_block_editor_for_post_type' )
+			|| version_compare( $wp_version, '5.3', '<' )
+		) {
+			return false;
+		}
+
+		if ( ! post_type_supports( $post_type, 'custom-fields' ) ) {
+			return false;
+		}
+
+		return (bool) use_block_editor_for_post_type( $post_type );
+	}
 
 	/**
 	 * Render meta box.
@@ -265,13 +295,8 @@ class external_permalinks_redux {
 	 * @param int $post_id Post ID.
 	 */
 	public function action_save_post( $post_id ) {
-		if (
-			function_exists( 'use_block_editor_for_post' )
-			&& use_block_editor_for_post( $post_id )
-		) {
-			return;
-		}
-
+		// The nonce is only present when the meta box was rendered, which is
+		// not the case when the block editor's sidebar panel is used.
 		if ( isset( $_POST[ $this->meta_key_target . '_nonce' ] ) && wp_verify_nonce( sanitize_text_field( $_POST[ $this->meta_key_target . '_nonce' ] ), 'external-permalinks-redux' ) ) {
 			// Target.
 			$url = isset( $_POST[ $this->meta_key_target . '_url' ] ) ? esc_url_raw( $_POST[ $this->meta_key_target . '_url' ] ) : '';
