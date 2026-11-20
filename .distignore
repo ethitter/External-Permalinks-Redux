@@ -37,3 +37,4 @@ node_modules
 *.zip
 webpack.config.js
 eslint.config.cjs
+.wp-env.json
