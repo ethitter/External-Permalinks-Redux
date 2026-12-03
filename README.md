@@ -3,8 +3,8 @@
 **Donate link:** http://www.thinkoomph.com/plugins-modules/external-permalinks-redux/  
 **Tags:** link, redirect, external link, permalink  
 **Requires at least:** 3.0  
-**Tested up to:** 6.9  
-**Stable tag:** 1.3.2  
+**Tested up to:** 7.2  
+**Stable tag:** 1.4.0  
 **Requires PHP:** 5.2  
 **License:** GPLv2 or later  
 **License URI:** http://www.gnu.org/licenses/gpl-2.0.html  
@@ -37,6 +37,15 @@ Using the `epr_post_types` filter, one can modify the default array of object ty
 * `epr_status_codes` - modify array of available status codes used when redirect is issued
 
 ## Changelog ##
+
+### 1.4.0 ###
+* Restore editing in the block editor for WordPress 5.0 through 5.3, where neither the sidebar panel nor the meta box appeared.
+* Show the meta box in the block editor for post types that do not support custom fields, where the sidebar panel cannot work.
+* Show the meta box in the classic editor when a post type also supports the block editor.
+* Only show the sidebar panel for supported post types.
+* Only load the block-editor script in the post and site editors.
+* Use the current location of the sidebar panel component in WordPress 6.6 and later, and display the panel in the site editor.
+* Resolve deprecation notices from block-editor components.
 
 ### 1.3.2 ###
 * Fix translations when plugin is used with older WordPress versions.
@@ -76,6 +85,9 @@ Using the `epr_post_types` filter, one can modify the default array of object ty
 * Rewrote original WordPress.com VIP plugin into a class and added support for custom post types.
 
 ## Upgrade Notice ##
+
+### 1.4.0 ###
+Improves block-editor compatibility across WordPress versions, from 5.0 through 7.2.
 
 ### 1.3.2 ###
 Fixes translations when plugin is used with older WordPress versions.

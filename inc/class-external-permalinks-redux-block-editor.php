@@ -123,14 +123,17 @@ class External_Permalinks_Redux_Block_Editor {
 	 * @return void
 	 */
 	public function enqueue() {
-		global $pagenow;
+		global $wp_version;
 
-		if ( 'widgets.php' === $pagenow ) {
+		$post_types = $this->_get_panel_post_types();
+
+		if ( empty( $post_types ) || ! $this->_is_supported_screen( $post_types ) ) {
 			return;
 		}
 
+		// Not `require_once`, which returns `true` on subsequent calls.
 		// phpcs:ignore Modernize.FunctionCalls.Dirname.FileConstant
-		$asset_data   = require_once dirname( dirname( __FILE__ ) ) . '/assets/build/index.asset.php';
+		$asset_data   = require dirname( dirname( __FILE__ ) ) . '/assets/build/index.asset.php';
 		$asset_handle = 'external-permalinks-redux';
 
 		wp_enqueue_script(
@@ -146,12 +149,14 @@ class External_Permalinks_Redux_Block_Editor {
 			$asset_handle,
 			'externalPermalinksReduxConfig',
 			array(
-				'metaKeys'    => array(
+				'metaKeys'             => array(
 					'target' => external_permalinks_redux::get_instance()->meta_key_target,
 					'type'   => external_permalinks_redux::get_instance()->meta_key_type,
 				),
-				'postTypes'   => external_permalinks_redux::get_instance()->post_types,
-				'statusCodes' => $this->_get_status_codes(),
+				'postTypes'            => $post_types,
+				'statusCodes'          => $this->_get_status_codes(),
+				// Controls log deprecation notices without their new styles.
+				'useNextControlStyles' => version_compare( $wp_version, '6.7', '>=' ),
 			)
 		);
 
@@ -164,16 +169,66 @@ class External_Permalinks_Redux_Block_Editor {
 	}
 
 	/**
+	 * Retrieve post types that use the sidebar panel, with their panel titles.
+	 *
+	 * @return array
+	 */
+	protected function _get_panel_post_types() {
+		$plugin     = external_permalinks_redux::get_instance();
+		$post_types = $plugin->post_types;
+
+		if ( ! is_array( $post_types ) ) {
+			return array();
+		}
+
+		foreach ( array_keys( $post_types ) as $post_type ) {
+			if ( ! $plugin->uses_block_editor_panel( $post_type ) ) {
+				unset( $post_types[ $post_type ] );
+			}
+		}
+
+		return $post_types;
+	}
+
+	/**
+	 * Check if the current screen is an editor that can display the panel.
+	 *
+	 * The `enqueue_block_editor_assets` action also fires for the widget
+	 * editors, which the panel does not support.
+	 *
+	 * @param array $post_types Post types that use the panel.
+	 * @return bool
+	 */
+	protected function _is_supported_screen( $post_types ) {
+		if ( ! function_exists( 'get_current_screen' ) ) {
+			return false;
+		}
+
+		$screen = get_current_screen();
+
+		if ( ! is_object( $screen ) ) {
+			return false;
+		}
+
+		if ( 'post' === $screen->base ) {
+			return isset( $post_types[ $screen->post_type ] );
+		}
+
+		// Supported post types can be edited in the site editor.
+		return 'site-editor' === $screen->base;
+	}
+
+	/**
 	 * Format status codes for use with `SelectControl` component.
 	 *
 	 * @return array
 	 */
 	protected function _get_status_codes() {
-		$codes = external_permalinks_redux::get_instance()->status_codes;
+		$codes     = external_permalinks_redux::get_instance()->status_codes;
 		$formatted = array(
 			array(
-				'label'    => __( '-- Select --', 'external-permalinks-redux' ),
-				'value'    => 0,
+				'label' => __( '-- Select --', 'external-permalinks-redux' ),
+				'value' => 0,
 			),
 		);
 

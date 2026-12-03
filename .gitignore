@@ -9,3 +9,4 @@ node_modules/
 *.sql
 *.tar.gz
 *.zip
+.wp-env.override.json
